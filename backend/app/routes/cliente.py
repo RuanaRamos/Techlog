@@ -47,8 +47,8 @@ def cadastrar_cliente(cliente: CadastrarCliente):
   cursor = conexao.cursor()
   try:
       cursor.execute(
-          "INSERT INTO clientes (nome, email, telefone) VALUES (%s, %s, %s)",
-          (cliente.nome, cliente.email, cliente.telefone)
+          "INSERT INTO clientes (nome, email, telefone, endereco) VALUES (%s, %s, %s, %s)",
+          (cliente.nome, cliente.email, cliente.telefone, cliente.endereco)
       ) 
 
       conexao.commit()
@@ -69,20 +69,22 @@ def atualizar_cliente(cliente_id: int, cliente: CadastrarCliente):
    conexao =conectar()
    cursor = conexao.cursor()
 
-   cursor.execute("SELECT id FROM clientes WHERE id = %s", (cliente_id,))
-  
-   resultado = cursor.fetchone()
-
-   if resultado is None:
-      raise HTTPException(status_code=404, detail="Cliente não encontrado.")
-
    try:
-         cursor.execute(
-            "UPDATE clientes SET nome = %s, email = %s, telefone = %s WHERE id = %s",
-            (cliente.nome, cliente.email, cliente.telefone, cliente_id)
-         )
 
-         conexao.commit()  
+    cursor.execute("SELECT id FROM clientes WHERE id = %s", (cliente_id,))
+    
+    resultado = cursor.fetchone()
+
+    if resultado is None:
+     raise HTTPException(status_code=404, detail="Cliente não encontrado.")
+
+    
+    cursor.execute(
+                "UPDATE clientes SET nome = %s, email = %s, telefone = %s, endereco = %s WHERE id = %s",
+                (cliente.nome, cliente.email, cliente.telefone, cliente.endereco, cliente_id)
+            )
+
+    conexao.commit()  
 
    except UniqueViolation:
             conexao.rollback()
@@ -102,6 +104,7 @@ def atualizar_cliente(cliente_id: int, cliente: CadastrarCliente):
 def deletar_cliente(cliente_id: int):
        conexao = conectar()
        cursor = conexao.cursor()
+
        try:
         cursor.execute(
            "SELECT id FROM clientes WHERE id = %s", (cliente_id,)
@@ -113,7 +116,16 @@ def deletar_cliente(cliente_id: int):
 
         cursor.execute("DELETE FROM clientes WHERE id = %s", (cliente_id,))
         conexao.commit()
- 
+
+       except HTTPException:
+        raise
+
+       except Exception as e:
+        conexao.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Erro ao deletar o cliente."
+        )
        finally:
         cursor.close()
         conexao.close() 

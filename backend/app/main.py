@@ -4,6 +4,7 @@ from psycopg.errors import UniqueViolation
 from app.schemas.cliente import CadastrarCliente, ClienteResposta  
 from app.routes.cliente import router
 
+
 app = FastAPI()
    
 
