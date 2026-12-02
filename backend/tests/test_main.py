@@ -134,7 +134,7 @@ def test_buscar_cliente_por_id():
         assert response.json() ["nome"] == "Cliente Teste"
 
 
-def buscar_cliente_nao_encontrado():
+def test_buscar_cliente_nao_encontrado():
     cursor_falso.reset_mock()
     cursor_falso.fetchone.return_value = None
 

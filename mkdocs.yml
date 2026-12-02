@@ -1,0 +1,15 @@
+site_name: Techlog
+site_description: Platform for women to exchange skills and services
+site_author: Ruana
+
+theme:
+  name: material
+  language: en
+
+nav:
+  - Home: index.md
+  - Gettting Started: getting-started.md
+  - Architecture: architecture.md
+  - API: api.md
+  - Database: database.md
+  - Testing: testing.md
