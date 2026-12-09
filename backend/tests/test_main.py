@@ -1,283 +1,292 @@
+
 from fastapi.testclient import TestClient
 from app.main import app
-from app.routes import cliente
 from unittest.mock import Mock, patch
 
 client = TestClient(app)
-conexao_falsa = Mock()
-cursor_falso = Mock()
+
+connection_mock = Mock()
+cursor_mock = Mock()
+
+connection_mock.cursor.return_value = cursor_mock
 
 
 def test_home():
     response = client.get("/")
-    
+
     assert response.status_code == 200
     assert "message" in response.json()
 
 
-def test_cadastrar_cliente_com_dados_invalidos():
-    dados_cliente ={
-        "nome": "",
+def test_create_user_with_invalid_data():
+    data = {
+        "name": "",
         "email": "email@test.com",
-        "telefone": "+491234567003",
-        "endereco": "Rua Exemplo, 123"
+        "phone": "+491234567003",
+        "address": "Example Street, 123",
+        "password": "TestPassword123"
     }
 
-    response = client.post("/clientes", json=dados_cliente)
+    response = client.post("/users/", json=data)
 
-    assert response.status_code == 422 
+    assert response.status_code == 422
 
 
-def test_cadastrar_email_invalido():
-    dados_cliente ={
-        "nome": "Cliente Teste",
+def test_create_user_with_invalid_email():
+    data = {
+        "name": "Test User",
         "email": "",
-        "telefone": "+491234567103",
-        "endereco": "Ruaaa Exemplo, 123"
+        "phone": "+4915123456789",
+        "address": "Example Street, 123",
+        "password": "TestPassword123"
     }
 
-    response = client.post("/clientes", json=dados_cliente)
+    response = client.post("/users/", json=data)
 
     assert response.status_code == 422
 
 
-def teste_cadastrar_telefone_invalido():
-    dados_cliente ={
-        "nome": "Cliente Teste",
+def test_create_user_with_invalid_phone():
+    data = {
+        "name": "Test User",
         "email": "email123@test.com",
-        "telefone": "+551234568103",
-        "endereco": "Rua Exemplo, 123"
+        "phone": "+5515123456789",
+        "address": "Example Street, 123",
+        "password": "TestPassword123"
     }
 
-    response = client.post("/clientes", json=dados_cliente)
+    response = client.post("/users/", json=data)
 
     assert response.status_code == 422
 
 
-def test_email_duplicado():
-    dados_invalidos = {
-        "nome": "Cliente Testeee",
+def test_create_user_with_invalid_password():
+    data = {
+  "name": "Rafa Bastos",
+  "email": "rafa_test@test.com",
+  "phone": "+49154789615412",
+  "address": "Friedrich test 123",
+  "password": "5"
+}
+
+    response = client.post("/users/", json=data)
+    print(response.json())
+
+    assert response.status_code == 422
+    assert any(
+    error["loc"] == ["body", "password"]
+    for error in response.json()["detail"]
+)    
+
+
+def test_duplicate_email():
+    data = {
+        "name": "Test User",
         "email": "email123@test.com",
-        "telefone": "+49567787103",
-        "endereco": "Ruaaa Exempl, 123"
+        "phone": "+49567787103",
+        "address": "Example Street, 123",
+        "password": "TestPassword123"
     }
 
-    response = client.post("/clientes", json=dados_invalidos)
+    with patch("app.routes.user.conectar", return_value=connection_mock):
+        cursor_mock.execute.side_effect = __import__(
+            "psycopg.errors", fromlist=["UniqueViolation"]
+        ).UniqueViolation("Duplicate email")
+
+        response = client.post("/users/", json=data)
+
+    cursor_mock.execute.side_effect = None
+
     assert response.status_code == 409
 
 
-def test_telefone_vazio():
-    dados_cliente = {
-        "nome": "Cliente Teste",
+def test_empty_phone():
+    data = {
+        "name": "Test User",
         "email": "email@test.com",
-        "telefone": "",
-        "endereco": "Rua Exemplo, 123"
+        "phone": "",
+        "address": "Example Street, 123",
+        "password": "TestPassword123"
     }
 
-    response = client.post("/clientes", json=dados_cliente)
+    response = client.post("/users/", json=data)
+
     assert response.status_code == 422
 
-conexao_falsa.cursor.return_value = cursor_falso 
 
-cursor_falso.fetchone.return_value = (
-    1, 
-    "Cliente Teste", 
-    "email@test.com", 
-    "+4915123456789", 
-    "Rua Exemplo, 123"
-    )
-
-def test_cadastrar_cliente_valido():
-    dados_cliente = {
-        "nome": "Cliente Teste",
+def test_create_user_successfully():
+    data = {
+        "name": "Test User",
         "email": "email@test.com",
-        "telefone": "+4915123456789",
-        "endereco": "Rua Exemplo, 123"
+        "phone": "+4915123456789",
+        "address": "Example Street, 123",
+        "password": "TestPassword123"
     }
 
-    cursor_falso.reset_mock()
+    cursor_mock.reset_mock()
 
-    with patch("app.routes.cliente.conectar", return_value=conexao_falsa):
-        response = client.post("/clientes", json=dados_cliente)
+    with patch("app.routes.user.conectar", return_value=connection_mock):
+        response = client.post("/users/", json=data)
 
-    cursor_falso.execute.assert_called_once_with(
-    "INSERT INTO clientes (nome, email, telefone, endereco) VALUES (%s, %s, %s, %s)",
-    ("Cliente Teste", "email@test.com", "+4915123456789", "Rua Exemplo, 123")
-)   
-    print(response.status_code)
-    print(response.json())  
-    print(cursor_falso.execute.call_args_list) 
+    assert response.status_code == 201
+    assert response.json()["message"] == "User created successfully."
 
-    cursor_falso.execute.assert_called_once()
-    assert response.status_code == 200
-    assert response.json()["message"] == "Cliente cadastrado com sucesso."
+    connection_mock.commit.assert_called_once()
+    cursor_mock.execute.assert_called_once()
 
-    
-def test_buscar_cliente_por_id():
-    cursor_falso.reset_mock()
 
-    cursor_falso.fetchone.return_value = (
-        
-        1, 
-        "Cliente Teste", 
-        "email@test.com", 
-        "+4915123456789", 
-        "Rua Exemplo, 123"  
+def test_get_user_by_id():
+    cursor_mock.reset_mock()
+    cursor_mock.fetchone.return_value = (
+        1,
+        "Test User",
+        "email@test.com",
+        "+4915123456789"
     )
 
-
-    with patch("app.routes.cliente.conectar", return_value=conexao_falsa):
-        response = client.get("/clientes/1")
-
-        assert response.status_code == 200
-        assert response.json() ["id"] == 1
-        assert response.json() ["nome"] == "Cliente Teste"
-
-
-def test_buscar_cliente_nao_encontrado():
-    cursor_falso.reset_mock()
-    cursor_falso.fetchone.return_value = None
-
-    with patch("app.routes.cliente.conectar", return_value=conexao_falsa):
-        response = client.get("/clientes/999")
-
-        assert response.status_code == 404
-        assert response.json() ["detail"] == "Cliente não encontrado."
-
-
-def test_listar_clientes():
-    cursor_falso.reset_mock()
-
-    cursor_falso.fetchall.return_value =[
-        (
-            1,
-            "Cliente Teste",
-            "email@test.com",
-            "+4915123456789",
-            "Rua Exemplo, 123"
-        ),
-        (
-            2,
-            "Cliente Teste 2",
-            "email2@test.com",
-            "+4915123456789",
-            "Rua Exemplo, 123"
-    )]
-
-    with patch("app.routes.cliente.conectar", return_value=conexao_falsa):
-        response = client.get("/clientes")
-
-        assert response.status_code == 200
-        assert len(response.json()) == 2
-
-
-def test_atualizar_cliente():
-    cursor_falso.reset_mock()
-    conexao_falsa.reset_mock()
-    
-    cursor_falso.fetchone.return_value = (1,)
-    
-    dados_cliente ={
-        "nome": "Cliente Atualizado",
-        "email": "email.atualizado@test.com",
-        "telefone": "+4915123456789",
-        "endereco": "Rua Exemplo, 123"
-    }
-
-    with patch("app.routes.cliente.conectar", return_value=conexao_falsa):
-        response = client.put("/clientes/1", json=dados_cliente)
-
-    assert response.status_code ==200
-    assert response.json()["message"] == "Cliente atualizado com sucesso."
-    assert cursor_falso.execute.call_count == 2
-
-    cursor_falso.execute.assert_any_call(
-    "UPDATE clientes SET nome = %s, email = %s, telefone = %s, endereco = %s WHERE id = %s",
-    ("Cliente Atualizado", "email.atualizado@test.com", "+4915123456789", "Rua Exemplo, 123", 1)
-)
-
-
-def test_atualizar_cliente_nao_encontrado():
-    cursor_falso.reset_mock()
-    conexao_falsa.reset_mock()
-
-    cursor_falso.fetchone.return_value = None
-
-    dados_cliente ={
-        "nome": "Cliente Atualizado",   
-        "email": "email.atualizado@test.com",
-        "telefone": "+4915123456789",
-        "endereco": "Rua Exemplo, 123"
-    }
-
-    with patch("app.routes.cliente.conectar", return_value=conexao_falsa):
-        response = client.put("/clientes/999", json=dados_cliente)
-        assert response.status_code == 404
-        assert response.json()["detail"] == "Cliente não encontrado."   
-
-def test_deletar_cliente():
-    cursor_falso.reset_mock()
-    conexao_falsa.reset_mock()
-
-    cursor_falso.fetchone.return_value = (1,)
-
-    with patch("app.routes.cliente.conectar", return_value=conexao_falsa):
-        response = client.delete("/clientes/1")
+    with patch("app.routes.user.conectar", return_value=connection_mock):
+        response = client.get("/users/1")
 
     assert response.status_code == 200
-    assert response.json()["message"] == "Cliente deletado com sucesso."
-    assert cursor_falso.execute.call_count == 2
+    assert response.json()["id"] == 1
+    assert response.json()["name"] == "Test User"
 
-    cursor_falso.execute.assert_any_call(
-        "DELETE FROM clientes WHERE id = %s",
+
+def test_get_user_not_found():
+    cursor_mock.reset_mock()
+    cursor_mock.fetchone.return_value = None
+
+    with patch("app.routes.user.conectar", return_value=connection_mock):
+        response = client.get("/users/999")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "User not found."
+
+
+def test_list_users():
+    cursor_mock.reset_mock()
+    cursor_mock.fetchall.return_value = [
+        (1, "Test User", "email@test.com", "+4915123456789"),
+        (2, "Test User 2", "email2@test.com", "+4915123456790")
+    ]
+
+    with patch("app.routes.user.conectar", return_value=connection_mock):
+        response = client.get("/users/")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 2
+
+
+def test_update_user():
+    cursor_mock.reset_mock()
+    connection_mock.reset_mock()
+    cursor_mock.fetchone.return_value = (1,)
+
+    data = {
+        "name": "Updated User",
+        "email": "updated@test.com",
+        "phone": "+4915123456789",
+        "address": "Example Street, 123",
+        "password": "TestPassword123"
+    }
+
+    with patch("app.routes.user.conectar", return_value=connection_mock):
+        response = client.put("/users/1", json=data)
+
+    assert response.status_code == 200
+    assert response.json()["message"] == "User updated successfully."
+    assert cursor_mock.execute.call_count == 1
+
+
+def test_update_user_not_found():
+    cursor_mock.reset_mock()
+    connection_mock.reset_mock()
+    cursor_mock.fetchone.return_value = None
+
+    data = {
+        "name": "Updated User",
+        "email": "updated@test.com",
+        "phone": "+4915123456789",
+        "address": "Example Street, 123",
+        "password": "TestPassword123"
+    }
+
+    with patch("app.routes.user.conectar", return_value=connection_mock):
+        response = client.put("/users/999", json=data)
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "User not found."
+
+
+def test_delete_user():
+    cursor_mock.reset_mock()
+    connection_mock.reset_mock()
+    cursor_mock.fetchone.return_value = (1,)
+
+    with patch("app.routes.user.conectar", return_value=connection_mock):
+        response = client.delete("/users/1")
+
+    assert response.status_code == 200
+    assert response.json()["message"] == "User deleted successfully."
+
+    cursor_mock.execute.assert_called_once_with(
+        "DELETE FROM users WHERE id = %s RETURNING id",
         (1,)
     )
 
-def test_deletar_cliente_nao_encontrado():
-    cursor_falso.reset_mock()
-    conexao_falsa.reset_mock()
 
-    cursor_falso.fetchone.return_value = None
+def test_delete_user_not_found():
+    cursor_mock.reset_mock()
+    connection_mock.reset_mock()
+    cursor_mock.fetchone.return_value = None
 
-    with patch("app.routes.cliente.conectar", return_value=conexao_falsa):
-        response = client.delete("/clientes/99")
-        assert response.status_code == 404
-        assert response.json()["detail"] == "Cliente não encontrado."
+    with patch("app.routes.user.conectar", return_value=connection_mock):
+        response = client.delete("/users/99")
 
-def test_deletar_cliente_erro():
-    cursor_falso.reset_mock()
-    conexao_falsa.reset_mock()
+    assert response.status_code == 404
+    assert response.json()["detail"] == "User not found."
 
-    cursor_falso.fetchone.return_value = (1,)
 
-    cursor_falso.execute.side_effect = [None, Exception("Erro ao deletar cliente.")]
+def test_delete_user_error():
+    cursor_mock.reset_mock()
+    connection_mock.reset_mock()
+    cursor_mock.execute.side_effect = Exception("Database error")
 
-    with patch("app.routes.cliente.conectar", return_value=conexao_falsa):
-        response = client.delete("/clientes/1")
-        assert response.status_code == 500
-        assert response.json()["detail"] == "Erro ao deletar o cliente."
-        conexao_falsa.rollback.assert_called_once()
+    with patch("app.routes.user.conectar", return_value=connection_mock):
+        response = client.delete("/users/1")
 
-def test_cadastrar_cliente_nome_invalido():
-    dados = {
-        "nome": "Maria123",
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Error deleting user."
+    connection_mock.rollback.assert_called_once()
+
+    cursor_mock.execute.side_effect = None
+
+
+def test_create_user_with_invalid_name():
+    data = {
+        "name": "Maria123",
         "email": "maria@test.com",
-        "telefone": "+4915123456789",
-        "endereco": "Rua Exemplo, 123"
+        "phone": "+4915123456789",
+        "address": "Example Street, 123",
+        "password": "TestPassword123"
     }
 
-    response = client.post("/clientes", json=dados)
+    response = client.post("/users/", json=data)
 
     assert response.status_code == 422
 
-def test_cadastrar_cliente_endereco_invalido():
-    dados = {
-        "nome": "Maria Silva",
+
+def test_create_user_with_invalid_address():
+    data = {
+        "name": "Maria Silva",
         "email": "maria@test.com",
-        "telefone": "+4915123456789",
-        "endereco": "Rua @#$"
+        "phone": "+4915123456789",
+        "address": "Street @#$",
+        "password": "TestPassword123"
     }
 
-    response = client.post("/clientes", json=dados)
+    response = client.post("/users/", json=data)
 
     assert response.status_code == 422
+
+

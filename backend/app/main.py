@@ -1,15 +1,16 @@
-from fastapi import FastAPI, HTTPException, Query 
-from app.database.database import conectar
-from psycopg.errors import UniqueViolation
-from app.schemas.cliente import CadastrarCliente, ClienteResposta  
-from app.routes.cliente import router
+from fastapi import FastAPI
+from backend.app.routes.user_routes import router
 
+app = FastAPI(
+    title="Techlog API",
+    description="Platform for women to exchange skills and services",
+    version="1.0.0"
+)
 
-app = FastAPI()
-   
 
 @app.get("/")
 def home():
-    return{"message": "Bem-vindo ao Tchlog Solutions!"}
+    return {"message": "Welcome to Techlog!"}
+
 
 app.include_router(router)
